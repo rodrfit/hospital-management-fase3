@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:scheduling_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  flyway:
+    enabled: false
+
+management:
+  health:
+    rabbit:
+      enabled: false
+
+app:
+  security:
+    username: test-scheduler
+    password: test-password
+  outbox:
+    publisher:
+      enabled: false

@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: hospital-management-agendamento
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/agendamento_db}
+    username: ${DB_USERNAME:agendamento_user}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+  flyway:
+    enabled: true
+
+server:
+  port: 8080
+
+app:
+  security:
+    username: ${APP_SECURITY_USERNAME}
+    password: ${APP_SECURITY_PASSWORD}
+  outbox:
+    publisher:
+      enabled: true
+      fixed-delay: 1000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
