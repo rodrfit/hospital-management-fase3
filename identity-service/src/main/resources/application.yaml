@@ -10,6 +10,15 @@ spring:
     hibernate:
       ddl-auto: validate
 
+server:
+  forward-headers-strategy: framework
+
+app:
+  security:
+    require-https: ${IDENTITY_SECURITY_REQUIRE_HTTPS:true}
+    internal-username: ${IDENTITY_SERVICE_USERNAME}
+    internal-password: ${IDENTITY_SERVICE_PASSWORD}
+
 management:
   endpoints:
     web:

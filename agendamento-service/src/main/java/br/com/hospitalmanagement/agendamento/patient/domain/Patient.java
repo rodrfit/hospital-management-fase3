@@ -25,6 +25,9 @@ public class Patient {
     @Column(nullable = false, length = 30)
     private String phone;
 
+    @Column(name = "identity_user_id", unique = true)
+    private UUID identityUserId;
+
     protected Patient() {
     }
 
@@ -38,6 +41,10 @@ public class Patient {
         this.fullName = fullName;
         this.email = email;
         this.phone = phone;
+    }
+
+    public void associateIdentityUser(UUID identityUserId) {
+        this.identityUserId = identityUserId;
     }
 
     public UUID getId() {
@@ -54,5 +61,9 @@ public class Patient {
 
     public String getPhone() {
         return phone;
+    }
+
+    public UUID getIdentityUserId() {
+        return identityUserId;
     }
 }

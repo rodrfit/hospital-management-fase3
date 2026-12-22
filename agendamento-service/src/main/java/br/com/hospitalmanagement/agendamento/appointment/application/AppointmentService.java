@@ -12,13 +12,17 @@ import br.com.hospitalmanagement.agendamento.patient.domain.Patient;
 import br.com.hospitalmanagement.agendamento.patient.infrastructure.PatientRepository;
 import br.com.hospitalmanagement.agendamento.professional.domain.Professional;
 import br.com.hospitalmanagement.agendamento.professional.infrastructure.ProfessionalRepository;
+import br.com.hospitalmanagement.agendamento.security.AuthenticatedUser;
+import br.com.hospitalmanagement.agendamento.security.UserRole;
 import br.com.hospitalmanagement.agendamento.shared.domain.ConflictException;
 import br.com.hospitalmanagement.agendamento.shared.domain.ResourceNotFoundException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +60,7 @@ public class AppointmentService {
         return AppointmentResponse.from(appointment);
     }
 
-    public AppointmentResponse update(UUID id, UpdateAppointmentRequest request) {
+    public AppointmentResponse update(UUID id, UpdateAppointmentRequest request, UserRole role) {
         Appointment appointment = findAppointment(id);
         Patient patient = findPatient(request.patientId());
         Professional professional = findProfessional(request.professionalId());
@@ -64,8 +68,15 @@ public class AppointmentService {
             ensureNoConflicts(patient.getId(), professional.getId(), request.startsAt(), request.endsAt(), id);
         }
 
-        appointment.update(patient, professional, request.startsAt(), request.endsAt(),
-                request.reason(), request.status());
+        String reason = request.reason();
+        if (role == UserRole.ENFERMEIRO) {
+            if (reason != null && !Objects.equals(reason, appointment.getReason())) {
+                throw new AccessDeniedException("Not allowed to modify clinical notes");
+            }
+            reason = appointment.getReason();
+        }
+
+        appointment.update(patient, professional, request.startsAt(), request.endsAt(), reason, request.status());
         appointmentRepository.save(appointment);
         outboxService.enqueue(toEvent(appointment, "APPOINTMENT_UPDATED"));
         return AppointmentResponse.from(appointment);
@@ -81,6 +92,26 @@ public class AppointmentService {
         return appointmentRepository.findAllByOrderByStartsAtAsc().stream()
                 .map(AppointmentResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppointmentResponse> listForUser(AuthenticatedUser user) {
+        if (user.role() != UserRole.PACIENTE) {
+            return list();
+        }
+        return appointmentRepository.findAllForPatientIdentity(user.id()).stream()
+                .map(AppointmentResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AppointmentResponse getForUser(UUID appointmentId, AuthenticatedUser user) {
+        if (user.role() != UserRole.PACIENTE) {
+            return get(appointmentId);
+        }
+        Appointment appointment = appointmentRepository.findForPatientIdentity(appointmentId, user.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment", appointmentId));
+        return AppointmentResponse.from(appointment);
     }
 
     private void ensureNoConflicts(UUID patientId, UUID professionalId,

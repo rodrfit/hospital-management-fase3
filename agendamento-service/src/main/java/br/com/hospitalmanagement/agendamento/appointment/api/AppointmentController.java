@@ -4,6 +4,7 @@ import br.com.hospitalmanagement.agendamento.appointment.api.dto.AppointmentResp
 import br.com.hospitalmanagement.agendamento.appointment.api.dto.CreateAppointmentRequest;
 import br.com.hospitalmanagement.agendamento.appointment.api.dto.UpdateAppointmentRequest;
 import br.com.hospitalmanagement.agendamento.appointment.application.AppointmentService;
+import br.com.hospitalmanagement.agendamento.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 
 import java.net.URI;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,18 +38,21 @@ public class AppointmentController {
     }
 
     @GetMapping
-    public List<AppointmentResponse> list() {
-        return appointmentService.list();
+    public List<AppointmentResponse> list(@AuthenticationPrincipal AuthenticatedUser user) {
+        return appointmentService.listForUser(user);
     }
 
     @GetMapping("/{id}")
-    public AppointmentResponse get(@PathVariable UUID id) {
-        return appointmentService.get(id);
+    public AppointmentResponse get(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return appointmentService.getForUser(id, user);
     }
 
     @PutMapping("/{id}")
     public AppointmentResponse update(@PathVariable UUID id,
-                                      @Valid @RequestBody UpdateAppointmentRequest request) {
-        return appointmentService.update(id, request);
+                                      @Valid @RequestBody UpdateAppointmentRequest request,
+                                      @AuthenticationPrincipal AuthenticatedUser user) {
+        return appointmentService.update(id, request, user.role());
     }
 }

@@ -4,13 +4,24 @@ The service exposes authenticated REST endpoints under `/api/v1`. Requests and r
 
 ## Configuration
 
-Set `DB_PASSWORD`, `APP_SECURITY_USERNAME`, `APP_SECURITY_PASSWORD`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD` before starting the service. The default PostgreSQL database is `agendamento_db` at `localhost:5432` with username `agendamento_user`; override the URL and username with `DB_URL` and `DB_USERNAME`. HTTP Basic protects all `/api/v1` endpoints; `/actuator/health` is public for container healthchecks. Deploy the API behind TLS. RabbitMQ connection settings can be overridden with `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`.
+Set `DB_PASSWORD`, `IDENTITY_SERVICE_USERNAME`, `IDENTITY_SERVICE_PASSWORD`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD` before starting the service. The default PostgreSQL database is `agendamento_db` at `localhost:5432` with username `agendamento_user`; override the URL and username with `DB_URL` and `DB_USERNAME`. `IDENTITY_SERVICE_URL` selects the internal identity endpoint. HTTPS is required by default; `APP_SECURITY_REQUIRE_HTTPS=false` is intended only for local development. `/actuator/health` is public for healthchecks. RabbitMQ settings can be overridden with `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`.
 
-The service is the `agendamento-service` module in the root Maven reactor, which uses Java 21 and Spring Boot 4.2.1. Flyway creates the scheduling schema from `src/main/resources/db/migration`; Hibernate validates rather than modifies the schema. `infra/docker-compose.yml` runs this service with its own PostgreSQL instance and the shared RabbitMQ broker.
+The service is the `agendamento-service` module in the root Maven reactor, which uses Java 21 and Spring Boot 4.2.1. Flyway creates the scheduling schema and the optional identity-to-patient association from `src/main/resources/db/migration`; Hibernate validates rather than modifies the schema. `infra/docker-compose.yml` runs this service with its own PostgreSQL instance, the identity service, and RabbitMQ.
 
 ## API
 
-All `/api/v1` endpoints require HTTP Basic authentication.
+HTTP Basic credentials are validated by `identity-service` over its internal authenticated endpoint. The service uses a stateless security context; failed identity communication returns `503` and never grants access. The identity service has no user-registration API in this stage; account creation and linking accounts to patient rows are ET-03 dependencies. Passwords are stored as BCrypt hashes in identity storage. Credentials are not logged.
+
+All `/api/v1` endpoints require HTTP Basic authentication and are restricted to `MEDICO` and/or `ENFERMEIRO`, except appointments:
+
+| Appointment operation | Allowed roles |
+| --- | --- |
+| List and view | `MEDICO`, `ENFERMEIRO`, `PACIENTE` |
+| Create and update | `MEDICO`, `ENFERMEIRO` |
+
+Patient appointment reads are filtered by the identity UUID linked to the appointment's patient record. A missing or mismatched link is denied (an individual appointment returns `404`); a patient cannot supply or override this identity. `ENFERMEIRO` can update scheduling fields but cannot change the existing `reason` note. `ADMIN` is not granted clinical endpoints. Patient and professional registry endpoints are limited to `MEDICO` and `ENFERMEIRO`.
+
+Authentication failures return `401`, insufficient role returns `403`, hidden or missing patient appointments return `404`, and an unavailable identity service returns a generic `503` without upstream details. The health endpoint remains unauthenticated.
 
 | Resource | Endpoints |
 | --- | --- |

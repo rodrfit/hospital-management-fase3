@@ -14,6 +14,7 @@ import br.com.hospitalmanagement.agendamento.patient.infrastructure.PatientRepos
 import br.com.hospitalmanagement.agendamento.professional.api.dto.ProfessionalRequest;
 import br.com.hospitalmanagement.agendamento.professional.application.ProfessionalService;
 import br.com.hospitalmanagement.agendamento.professional.infrastructure.ProfessionalRepository;
+import br.com.hospitalmanagement.agendamento.security.UserRole;
 import br.com.hospitalmanagement.agendamento.shared.domain.ConflictException;
 
 import java.time.OffsetDateTime;
@@ -116,7 +117,7 @@ class AppointmentServiceIntegrationTests {
                 patient.id(), professional.id(), time("10:00"), time("11:00"), null));
         var cancelled = appointmentService.update(firstAppointment.id(), new UpdateAppointmentRequest(
                 patient.id(), professional.id(), time("09:00"), time("10:00"), null,
-                AppointmentStatus.CANCELLED));
+                AppointmentStatus.CANCELLED), UserRole.MEDICO);
 
         assertThat(adjacentAppointment.id()).isNotNull();
         assertThat(cancelled.status()).isEqualTo(AppointmentStatus.CANCELLED);

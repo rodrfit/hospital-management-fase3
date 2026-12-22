@@ -28,11 +28,15 @@ spring:
 
 server:
   port: 8080
+  forward-headers-strategy: framework
 
 app:
   security:
-    username: ${APP_SECURITY_USERNAME}
-    password: ${APP_SECURITY_PASSWORD}
+    require-https: ${APP_SECURITY_REQUIRE_HTTPS:true}
+  identity:
+    url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+    service-username: ${IDENTITY_SERVICE_USERNAME}
+    service-password: ${IDENTITY_SERVICE_PASSWORD}
   outbox:
     publisher:
       enabled: true

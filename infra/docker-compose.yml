@@ -64,6 +64,9 @@ services:
       IDENTITY_DB_URL: jdbc:postgresql://identity-db:5432/identity_db
       IDENTITY_DB_USERNAME: identity_user
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in the environment or .env file}
+      IDENTITY_SERVICE_USERNAME: ${IDENTITY_SERVICE_USERNAME:?Set IDENTITY_SERVICE_USERNAME in the environment or .env file}
+      IDENTITY_SERVICE_PASSWORD: ${IDENTITY_SERVICE_PASSWORD:?Set IDENTITY_SERVICE_PASSWORD in the environment or .env file}
+      IDENTITY_SECURITY_REQUIRE_HTTPS: ${IDENTITY_SECURITY_REQUIRE_HTTPS:-false}
       SERVER_PORT: 8080
     depends_on:
       identity-db:
@@ -87,8 +90,10 @@ services:
       DB_URL: jdbc:postgresql://agendamento-db:5432/agendamento_db
       DB_USERNAME: agendamento_user
       DB_PASSWORD: ${AGENDAMENTO_DB_PASSWORD:?Set AGENDAMENTO_DB_PASSWORD in the environment or .env file}
-      APP_SECURITY_USERNAME: ${APP_SECURITY_USERNAME:?Set APP_SECURITY_USERNAME in the environment or .env file}
-      APP_SECURITY_PASSWORD: ${APP_SECURITY_PASSWORD:?Set APP_SECURITY_PASSWORD in the environment or .env file}
+      APP_SECURITY_REQUIRE_HTTPS: ${APP_SECURITY_REQUIRE_HTTPS:-false}
+      IDENTITY_SERVICE_URL: http://identity-service:8080
+      IDENTITY_SERVICE_USERNAME: ${IDENTITY_SERVICE_USERNAME:?Set IDENTITY_SERVICE_USERNAME in the environment or .env file}
+      IDENTITY_SERVICE_PASSWORD: ${IDENTITY_SERVICE_PASSWORD:?Set IDENTITY_SERVICE_PASSWORD in the environment or .env file}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?Set RABBITMQ_USERNAME in the environment or .env file}
@@ -97,6 +102,8 @@ services:
       agendamento-db:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      identity-service:
         condition: service_healthy
     ports:
       - "${AGENDAMENTO_SERVICE_PORT:-8080}:8080"

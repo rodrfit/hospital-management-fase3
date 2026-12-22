@@ -18,8 +18,11 @@ management:
 
 app:
   security:
-    username: test-scheduler
-    password: test-password
+    require-https: false
+  identity:
+    url: http://identity-service
+    service-username: test-identity-service
+    service-password: test-identity-service-password
   outbox:
     publisher:
       enabled: false

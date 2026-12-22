@@ -5,6 +5,7 @@ import br.com.hospitalmanagement.agendamento.appointment.domain.AppointmentStatu
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,22 @@ import org.springframework.data.repository.query.Param;
 public interface AppointmentRepository extends JpaRepository<Appointment, UUID> {
 
     List<Appointment> findAllByOrderByStartsAtAsc();
+
+    @Query("""
+            select a from Appointment a
+            where a.patient.identityUserId = :identityUserId
+            order by a.startsAt asc
+            """)
+    List<Appointment> findAllForPatientIdentity(
+            @Param("identityUserId") UUID identityUserId);
+
+    @Query("""
+            select a from Appointment a
+            where a.id = :appointmentId and a.patient.identityUserId = :identityUserId
+            """)
+    Optional<Appointment> findForPatientIdentity(
+            @Param("appointmentId") UUID appointmentId,
+            @Param("identityUserId") UUID identityUserId);
 
     @Query("""
             select case when count(a) > 0 then true else false end
