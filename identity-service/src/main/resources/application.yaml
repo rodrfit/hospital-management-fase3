@@ -17,6 +17,8 @@ server:
         strategy: framework
 
 app:
+  agendamento:
+    url: ${AGENDAMENTO_SERVICE_URL:http://localhost:8080}
   security:
     require-https: ${IDENTITY_SECURITY_REQUIRE_HTTPS:true}
     internal-username: ${IDENTITY_SERVICE_USERNAME}

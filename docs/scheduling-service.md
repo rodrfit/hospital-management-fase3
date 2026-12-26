@@ -10,7 +10,7 @@ The service is the `agendamento-service` module in the root Maven reactor, which
 
 ## API
 
-HTTP Basic credentials are validated by `identity-service` over its internal authenticated endpoint. The service uses a stateless security context; failed identity communication returns `503` and never grants access. The identity service has no user-registration API in this stage; account creation and linking accounts to patient rows are ET-03 dependencies. Passwords are stored as BCrypt hashes in identity storage. Credentials are not logged.
+HTTP Basic credentials are validated by `identity-service` over its internal authenticated endpoint. The service uses a stateless security context; failed identity communication returns `503` and never grants access. Identity-managed `PACIENTE` accounts are associated by `identity-service` through the authenticated `/internal/v1/patient-associations` endpoint. That endpoint only links an existing, uniquely matched patient email; it cannot create or arbitrarily select a patient. Passwords are stored as BCrypt hashes in identity storage. Credentials are not logged.
 
 All `/api/v1` endpoints require HTTP Basic authentication and are restricted to `MEDICO` and/or `ENFERMEIRO`, except appointments:
 

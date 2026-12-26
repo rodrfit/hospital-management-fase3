@@ -61,12 +61,16 @@ services:
       args:
         SERVICE_MODULE: identity-service
     environment:
+      SPRING_PROFILES_ACTIVE: local
       IDENTITY_DB_URL: jdbc:postgresql://identity-db:5432/identity_db
       IDENTITY_DB_USERNAME: identity_user
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in the environment or .env file}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:?Set BOOTSTRAP_ADMIN_USERNAME in the environment or .env file}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in the environment or .env file}
       IDENTITY_SERVICE_USERNAME: ${IDENTITY_SERVICE_USERNAME:?Set IDENTITY_SERVICE_USERNAME in the environment or .env file}
       IDENTITY_SERVICE_PASSWORD: ${IDENTITY_SERVICE_PASSWORD:?Set IDENTITY_SERVICE_PASSWORD in the environment or .env file}
       IDENTITY_SECURITY_REQUIRE_HTTPS: ${IDENTITY_SECURITY_REQUIRE_HTTPS:-false}
+      AGENDAMENTO_SERVICE_URL: http://agendamento-service:8080
       SERVER_PORT: 8080
     depends_on:
       identity-db:
