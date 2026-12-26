@@ -1,5 +1,6 @@
 package br.com.hospitalmanagement.agendamento.shared.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -212,6 +213,8 @@ class SchedulingApiIntegrationTests {
         UUID otherIdentityId = UUID.fromString("75c1e49b-c1fc-4c85-9b47-b76c5f6df1aa");
         var ownFixture = createAppointment("Own note", patientIdentityId);
         var otherFixture = createAppointment("Other note", otherIdentityId);
+        assertEquals(patientIdentityId,
+                patientRepository.findById(ownFixture.patientId()).orElseThrow().getIdentityUserId());
         authenticate("patient", "password", patientIdentityId, UserRole.PACIENTE);
 
         mockMvc.perform(get("/api/v1/appointments").with(httpBasic("patient", "password")))

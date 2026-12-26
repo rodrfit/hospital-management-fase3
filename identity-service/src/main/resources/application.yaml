@@ -11,7 +11,10 @@ spring:
       ddl-auto: validate
 
 server:
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        strategy: framework
 
 app:
   security:
