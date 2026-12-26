@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,6 +33,24 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
     Optional<Appointment> findForPatientIdentity(
             @Param("appointmentId") UUID appointmentId,
             @Param("identityUserId") UUID identityUserId);
+
+    @Query("""
+            select a from Appointment a
+            where (:identityUserId is null or a.patient.identityUserId = :identityUserId)
+              and (:patientId is null or a.patient.id = :patientId)
+              and (:professionalId is null or a.professional.id = :professionalId)
+              and (:status is null or a.status = :status)
+              and (:startsAtFrom is null or a.startsAt >= :startsAtFrom)
+              and (:startsAtTo is null or a.startsAt < :startsAtTo)
+            """)
+    Page<Appointment> search(
+            @Param("identityUserId") UUID identityUserId,
+            @Param("patientId") UUID patientId,
+            @Param("professionalId") UUID professionalId,
+            @Param("status") AppointmentStatus status,
+            @Param("startsAtFrom") OffsetDateTime startsAtFrom,
+            @Param("startsAtTo") OffsetDateTime startsAtTo,
+            Pageable pageable);
 
     @Query("""
             select case when count(a) > 0 then true else false end

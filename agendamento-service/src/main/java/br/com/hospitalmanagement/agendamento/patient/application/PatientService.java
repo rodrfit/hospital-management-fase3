@@ -26,13 +26,17 @@ public class PatientService {
     }
 
     public PatientResponse create(PatientRequest request) {
-        Patient patient = new Patient(request.fullName(), request.email(), request.phone());
+        boolean active = request.active() == null || request.active();
+        Patient patient = new Patient(request.fullName(), request.email(), request.phone(), active);
         return PatientResponse.from(patientRepository.save(patient));
     }
 
     public PatientResponse update(UUID id, PatientRequest request) {
         Patient patient = findPatient(id);
         patient.update(request.fullName(), request.email(), request.phone());
+        if (request.active() != null) {
+            patient.setActive(request.active());
+        }
         return PatientResponse.from(patientRepository.save(patient));
     }
 

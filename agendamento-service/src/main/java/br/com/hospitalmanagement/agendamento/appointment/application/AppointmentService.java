@@ -17,11 +17,18 @@ import br.com.hospitalmanagement.agendamento.security.UserRole;
 import br.com.hospitalmanagement.agendamento.shared.domain.ConflictException;
 import br.com.hospitalmanagement.agendamento.shared.domain.ResourceNotFoundException;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +44,7 @@ public class AppointmentService {
     private final PatientRepository patientRepository;
     private final ProfessionalRepository professionalRepository;
     private final OutboxService outboxService;
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "startsAt", "endsAt", "status");
 
     public AppointmentService(
             AppointmentRepository appointmentRepository,
@@ -49,35 +57,52 @@ public class AppointmentService {
         this.outboxService = outboxService;
     }
 
-    public AppointmentResponse create(CreateAppointmentRequest request) {
-        Patient patient = findPatient(request.patientId());
-        Professional professional = findProfessional(request.professionalId());
+    public AppointmentResponse create(CreateAppointmentRequest request, UserRole role) {
+        requireSchedulingRole(role);
+        validateSchedulingTime(request.startsAt(), request.endsAt());
+        Patient patient = findActivePatientForUpdate(request.patientId());
+        Professional professional = findActiveProfessionalForUpdate(request.professionalId());
         ensureNoConflicts(patient.getId(), professional.getId(), request.startsAt(), request.endsAt(), null);
 
-        Appointment appointment = appointmentRepository.save(new Appointment(patient, professional,
+        Appointment appointment = appointmentRepository.saveAndFlush(new Appointment(patient, professional,
                 request.startsAt(), request.endsAt(), request.reason()));
         outboxService.enqueue(toEvent(appointment, "APPOINTMENT_CREATED"));
         return AppointmentResponse.from(appointment);
     }
 
     public AppointmentResponse update(UUID id, UpdateAppointmentRequest request, UserRole role) {
+        requireSchedulingRole(role);
         Appointment appointment = findAppointment(id);
-        Patient patient = findPatient(request.patientId());
-        Professional professional = findProfessional(request.professionalId());
+        if (appointment.getStatus() != AppointmentStatus.SCHEDULED) {
+            throw new ConflictException("A completed or cancelled appointment cannot be changed");
+        }
+        if (request.version() != null && request.version() != appointment.getVersion()) {
+            throw new ConflictException("The appointment was changed by another request");
+        }
+
+        Patient patient;
+        Professional professional;
         if (request.status() == AppointmentStatus.SCHEDULED) {
+            validateSchedulingTime(request.startsAt(), request.endsAt());
+            patient = findActivePatientForUpdate(request.patientId());
+            professional = findActiveProfessionalForUpdate(request.professionalId());
             ensureNoConflicts(patient.getId(), professional.getId(), request.startsAt(), request.endsAt(), id);
+        } else {
+            ensureTerminalTransitionDoesNotReschedule(appointment, request);
+            patient = appointment.getPatient();
+            professional = appointment.getProfessional();
         }
 
         String reason = request.reason();
         if (role == UserRole.ENFERMEIRO) {
             if (reason != null && !Objects.equals(reason, appointment.getReason())) {
-                throw new AccessDeniedException("Not allowed to modify clinical notes");
+                throw new AccessDeniedException("Not allowed to modify the appointment reason");
             }
             reason = appointment.getReason();
         }
 
         appointment.update(patient, professional, request.startsAt(), request.endsAt(), reason, request.status());
-        appointmentRepository.save(appointment);
+        appointmentRepository.saveAndFlush(appointment);
         outboxService.enqueue(toEvent(appointment, "APPOINTMENT_UPDATED"));
         return AppointmentResponse.from(appointment);
     }
@@ -88,24 +113,28 @@ public class AppointmentService {
     }
 
     @Transactional(readOnly = true)
-    public List<AppointmentResponse> list() {
-        return appointmentRepository.findAllByOrderByStartsAtAsc().stream()
-                .map(AppointmentResponse::from)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<AppointmentResponse> listForUser(AuthenticatedUser user) {
-        if (user.role() != UserRole.PACIENTE) {
-            return list();
+    public Page<AppointmentResponse> listForUser(
+            AuthenticatedUser user,
+            UUID patientId,
+            UUID professionalId,
+            AppointmentStatus status,
+            OffsetDateTime startsAtFrom,
+            OffsetDateTime startsAtTo,
+            Pageable pageable) {
+        requireReadRole(user);
+        if (startsAtFrom != null && startsAtTo != null && !startsAtTo.isAfter(startsAtFrom)) {
+            throw new InvalidAppointmentRequestException("startsAtTo must be later than startsAtFrom");
         }
-        return appointmentRepository.findAllForPatientIdentity(user.id()).stream()
-                .map(AppointmentResponse::from)
-                .toList();
+        Pageable boundedPageable = validatePageable(pageable);
+        UUID identityUserId = user.role() == UserRole.PACIENTE ? user.id() : null;
+        return appointmentRepository.search(identityUserId, patientId, professionalId, status,
+                        startsAtFrom, startsAtTo, boundedPageable)
+                .map(AppointmentResponse::from);
     }
 
     @Transactional(readOnly = true)
     public AppointmentResponse getForUser(UUID appointmentId, AuthenticatedUser user) {
+        requireReadRole(user);
         if (user.role() != UserRole.PACIENTE) {
             return get(appointmentId);
         }
@@ -114,8 +143,80 @@ public class AppointmentService {
         return AppointmentResponse.from(appointment);
     }
 
+    private void requireSchedulingRole(UserRole role) {
+        if (role != UserRole.MEDICO && role != UserRole.ENFERMEIRO) {
+            throw new AccessDeniedException("Only MEDICO and ENFERMEIRO can manage appointments");
+        }
+    }
+
+    private void requireReadRole(AuthenticatedUser user) {
+        if (user == null || user.role() == null) {
+            throw new AccessDeniedException("An authenticated user is required");
+        }
+        if (user.role() != UserRole.MEDICO
+                && user.role() != UserRole.ENFERMEIRO
+                && user.role() != UserRole.PACIENTE) {
+            throw new AccessDeniedException("This role cannot access clinical appointments");
+        }
+        if (user.role() == UserRole.PACIENTE && user.id() == null) {
+            throw new AccessDeniedException("The patient identity is missing");
+        }
+    }
+
+    private Pageable validatePageable(Pageable pageable) {
+        if (pageable == null || pageable.getPageSize() < 1 || pageable.getPageSize() > 100) {
+            throw new InvalidAppointmentRequestException("Page size must be between 1 and 100");
+        }
+        Sort sort = pageable.getSort();
+        for (Sort.Order order : sort) {
+            if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                throw new InvalidAppointmentRequestException("Unsupported appointment sort field");
+            }
+        }
+        if (sort.isUnsorted()) {
+            sort = Sort.by(Sort.Order.asc("startsAt"));
+        }
+        if (sort.stream().noneMatch(order -> order.getProperty().equals("id"))) {
+            sort = sort.and(Sort.by(Sort.Order.asc("id")));
+        }
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+    }
+
+    private void validateSchedulingTime(OffsetDateTime startsAt, OffsetDateTime endsAt) {
+        if (startsAt == null || endsAt == null || !endsAt.isAfter(startsAt)) {
+            throw new InvalidAppointmentRequestException("endsAt must be later than startsAt");
+        }
+        if (!startsAt.isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
+            throw new InvalidAppointmentRequestException("Appointments must start in the future");
+        }
+        Duration duration = Duration.between(startsAt, endsAt);
+        if (duration.compareTo(Duration.ofMinutes(15)) < 0
+                || duration.compareTo(Duration.ofMinutes(240)) > 0) {
+            throw new InvalidAppointmentRequestException(
+                    "Appointment duration must be between 15 and 240 minutes");
+        }
+    }
+
+    private void ensureTerminalTransitionDoesNotReschedule(
+            Appointment appointment, UpdateAppointmentRequest request) {
+        if (request.status() != AppointmentStatus.CANCELLED
+                && request.status() != AppointmentStatus.COMPLETED) {
+            throw new ConflictException("Unsupported appointment status transition");
+        }
+        if (!Objects.equals(appointment.getPatient().getId(), request.patientId())
+                || !Objects.equals(appointment.getProfessional().getId(), request.professionalId())
+                || !sameInstant(appointment.getStartsAt(), request.startsAt())
+                || !sameInstant(appointment.getEndsAt(), request.endsAt())) {
+            throw new ConflictException("A terminal status change cannot reschedule an appointment");
+        }
+    }
+
+    private boolean sameInstant(OffsetDateTime first, OffsetDateTime second) {
+        return first != null && second != null && first.isEqual(second);
+    }
+
     private void ensureNoConflicts(UUID patientId, UUID professionalId,
-                                   java.time.OffsetDateTime startsAt, java.time.OffsetDateTime endsAt, UUID excludedId) {
+                                   OffsetDateTime startsAt, OffsetDateTime endsAt, UUID excludedId) {
         if (appointmentRepository.hasProfessionalConflict(professionalId, AppointmentStatus.SCHEDULED,
                 startsAt, endsAt, excludedId)) {
             throw new ConflictException("The professional already has an appointment in this time range");
@@ -131,14 +232,22 @@ public class AppointmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Appointment", id));
     }
 
-    private Patient findPatient(UUID id) {
-        return patientRepository.findById(id)
+    private Patient findActivePatientForUpdate(UUID id) {
+        Patient patient = patientRepository.findByIdForAppointment(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Patient", id));
+        if (!patient.isActive()) {
+            throw new ConflictException("The patient is inactive");
+        }
+        return patient;
     }
 
-    private Professional findProfessional(UUID id) {
-        return professionalRepository.findById(id)
+    private Professional findActiveProfessionalForUpdate(UUID id) {
+        Professional professional = professionalRepository.findByIdForAppointment(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Professional", id));
+        if (!professional.isActive()) {
+            throw new ConflictException("The professional is inactive");
+        }
+        return professional;
     }
 
     private AppointmentEvent toEvent(Appointment appointment, String eventType) {

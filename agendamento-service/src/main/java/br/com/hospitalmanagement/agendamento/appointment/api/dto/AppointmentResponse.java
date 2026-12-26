@@ -15,7 +15,8 @@ public record AppointmentResponse(
         OffsetDateTime startsAt,
         OffsetDateTime endsAt,
         String reason,
-        AppointmentStatus status) {
+        AppointmentStatus status,
+        long version) {
 
     public static AppointmentResponse from(Appointment appointment) {
         return new AppointmentResponse(
@@ -27,6 +28,7 @@ public record AppointmentResponse(
                 appointment.getStartsAt(),
                 appointment.getEndsAt(),
                 appointment.getReason(),
-                appointment.getStatus());
+                appointment.getStatus(),
+                appointment.getVersion());
     }
 }

@@ -1,5 +1,6 @@
 package br.com.hospitalmanagement.agendamento.shared.api;
 
+import br.com.hospitalmanagement.agendamento.appointment.application.InvalidAppointmentRequestException;
 import br.com.hospitalmanagement.agendamento.shared.domain.ConflictException;
 import br.com.hospitalmanagement.agendamento.shared.domain.ResourceNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleConflict(
             ConflictException exception, HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, exception.getMessage(), List.of(), request);
+    }
+
+    @ExceptionHandler(InvalidAppointmentRequestException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidAppointmentRequest(
+            InvalidAppointmentRequestException exception, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, exception.getMessage(), List.of(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

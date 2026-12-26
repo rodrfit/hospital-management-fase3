@@ -25,19 +25,31 @@ public class Professional {
     @Column(nullable = false, length = 120)
     private String specialty;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     protected Professional() {
     }
 
     public Professional(String fullName, String registrationNumber, String specialty) {
+        this(fullName, registrationNumber, specialty, true);
+    }
+
+    public Professional(String fullName, String registrationNumber, String specialty, boolean active) {
         this.fullName = fullName;
         this.registrationNumber = registrationNumber;
         this.specialty = specialty;
+        this.active = active;
     }
 
     public void update(String fullName, String registrationNumber, String specialty) {
         this.fullName = fullName;
         this.registrationNumber = registrationNumber;
         this.specialty = specialty;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public UUID getId() {
@@ -54,5 +66,9 @@ public class Professional {
 
     public String getSpecialty() {
         return specialty;
+    }
+
+    public boolean isActive() {
+        return active;
     }
 }

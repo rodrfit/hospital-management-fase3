@@ -26,14 +26,18 @@ public class ProfessionalService {
     }
 
     public ProfessionalResponse create(ProfessionalRequest request) {
+        boolean active = request.active() == null || request.active();
         Professional professional = new Professional(request.fullName(), request.registrationNumber(),
-                request.specialty());
+                request.specialty(), active);
         return ProfessionalResponse.from(professionalRepository.save(professional));
     }
 
     public ProfessionalResponse update(UUID id, ProfessionalRequest request) {
         Professional professional = findProfessional(id);
         professional.update(request.fullName(), request.registrationNumber(), request.specialty());
+        if (request.active() != null) {
+            professional.setActive(request.active());
+        }
         return ProfessionalResponse.from(professionalRepository.save(professional));
     }
 

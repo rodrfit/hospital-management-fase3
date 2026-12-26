@@ -19,7 +19,7 @@ All `/api/v1` endpoints require HTTP Basic authentication and are restricted to 
 | List and view | `MEDICO`, `ENFERMEIRO`, `PACIENTE` |
 | Create and update | `MEDICO`, `ENFERMEIRO` |
 
-Patient appointment reads are filtered by the identity UUID linked to the appointment's patient record. A missing or mismatched link is denied (an individual appointment returns `404`); a patient cannot supply or override this identity. `ENFERMEIRO` can update scheduling fields but cannot change the existing `reason` note. `ADMIN` is not granted clinical endpoints. Patient and professional registry endpoints are limited to `MEDICO` and `ENFERMEIRO`.
+Patient appointment reads are filtered by the identity UUID linked to the appointment's patient record. A missing or mismatched link is denied (an individual appointment returns `404`); a patient cannot supply or override this identity, including through list filters. `ENFERMEIRO` can update scheduling fields but cannot change the appointment `reason`; it is not a clinical-annotations field. `ADMIN` is not granted clinical endpoints. Patient and professional registry endpoints are limited to `MEDICO` and `ENFERMEIRO`, and appointment permissions are also checked in the service layer.
 
 Authentication failures return `401`, insufficient role returns `403`, hidden or missing patient appointments return `404`, and an unavailable identity service returns a generic `503` without upstream details. The health endpoint remains unauthenticated.
 
@@ -29,9 +29,11 @@ Authentication failures return `401`, insufficient role returns `403`, hidden or
 | Professionals | `POST`, `GET` on `/api/v1/professionals`; `GET`, `PUT`, `DELETE` on `/api/v1/professionals/{id}` |
 | Appointments | `POST`, `GET` on `/api/v1/appointments`; `GET`, `PUT` on `/api/v1/appointments/{id}` |
 
-Patient requests require `fullName`, `email`, and `phone`. Professional requests require `fullName`, `registrationNumber`, and `specialty`; registration numbers are unique. Appointment creation requires `patientId`, `professionalId`, `startsAt`, and `endsAt`, with optional `reason`. Times are ISO-8601 offset date-times. Updates also require `status` (`SCHEDULED`, `CANCELLED`, or `COMPLETED`).
+Patient requests require `fullName`, `email`, and `phone`; professional requests require `fullName`, `registrationNumber`, and `specialty`, and registration numbers are unique. Both accept optional `active`, which defaults to `true` on creation and changes only when supplied on update. Inactive patients and professionals cannot be used for scheduled appointments.
 
-Scheduled appointments cannot overlap for either the patient or professional. End times must be later than start times; adjacent appointments are allowed. Cancelled and completed appointments do not block a time slot. Appointment cancellation is performed by updating its status; appointments are not physically deleted. Invalid data returns `400`, missing resources return `404`, and scheduling or uniqueness conflicts return `409` using the shared `ApiErrorResponse` shape.
+Appointment creation requires `patientId`, `professionalId`, `startsAt`, and `endsAt`, with optional `reason`. Times are ISO-8601 offset date-times. Starts must be in the future and duration must be from 15 to 240 minutes. Scheduled appointments cannot overlap for either the patient or professional; adjacent appointments are allowed. Concurrent scheduling is serialized on the patient and professional records. Updates include `status` (`SCHEDULED`, `CANCELLED`, or `COMPLETED`); only `SCHEDULED` appointments can be changed, and terminal status transitions cannot reschedule the appointment. Cancelled and completed appointments do not block a time slot.
+
+`GET /api/v1/appointments` accepts `page` (default `0`), `size` (default `20`, maximum `100`), `sort` (default `startsAt,asc` with `id,asc` as a tie-breaker), and filters `patientId`, `professionalId`, `status`, `startsAtFrom`, and `startsAtTo`. The JSON body remains an array for compatibility; `X-Total-Count`, `X-Page`, `X-Size`, and `X-Total-Pages` provide pagination metadata. Appointment responses include `version`; clients may send the observed version on update, and stale or concurrent updates return `409`. Invalid data returns `400`, missing resources return `404`, and scheduling or uniqueness conflicts return `409` using the shared `ApiErrorResponse` shape.
 
 ## RabbitMQ events
 

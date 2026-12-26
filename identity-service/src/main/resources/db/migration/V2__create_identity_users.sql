@@ -1,0 +1,7 @@
+CREATE TABLE identity_users (
+    id UUID NOT NULL PRIMARY KEY,
+    username VARCHAR(254) NOT NULL UNIQUE,
+    password_hash VARCHAR(100) NOT NULL,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('MEDICO', 'ENFERMEIRO', 'PACIENTE', 'ADMIN')),
+    active BOOLEAN NOT NULL DEFAULT TRUE
+);

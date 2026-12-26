@@ -24,7 +24,10 @@ import br.com.hospitalmanagement.agendamento.security.IdentityAuthenticationResp
 import br.com.hospitalmanagement.agendamento.security.IdentityServiceUnavailableException;
 import br.com.hospitalmanagement.agendamento.security.UserRole;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -158,7 +161,7 @@ class SchedulingApiIntegrationTests {
     }
 
     @Test
-    void doctorCanCreateAndEditAppointmentClinicalNotes() throws Exception {
+    void doctorCanCreateAndEditAppointmentReason() throws Exception {
         var fixture = createAppointment("Initial note");
         authenticate("doctor", "password", DOCTOR_ID, UserRole.MEDICO);
 
@@ -177,7 +180,7 @@ class SchedulingApiIntegrationTests {
     }
 
     @Test
-    void nurseCanChangeSchedulingButCannotEditClinicalNotes() throws Exception {
+    void nurseCanChangeSchedulingButCannotEditAppointmentReason() throws Exception {
         var fixture = createAppointment("Protected note");
         UUID nurseId = UUID.fromString("5b85df7f-e9cf-4f17-a7c9-cc92ae71823f");
         authenticate("nurse", "password", nurseId, UserRole.ENFERMEIRO);
@@ -222,6 +225,13 @@ class SchedulingApiIntegrationTests {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(ownFixture.appointmentId().toString()));
 
+        mockMvc.perform(get("/api/v1/appointments")
+                        .param("patientId", otherFixture.patientId().toString())
+                        .with(httpBasic("patient", "password")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "0"))
+                .andExpect(jsonPath("$.length()").value(0));
+
         mockMvc.perform(get("/api/v1/appointments/{id}", ownFixture.appointmentId())
                         .with(httpBasic("patient", "password")))
                 .andExpect(status().isOk());
@@ -254,6 +264,56 @@ class SchedulingApiIntegrationTests {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void appointmentListSupportsFiltersAndStablePagination() throws Exception {
+        var firstPatient = patientService.create(new PatientRequest("First Patient", "first@example.test", "11999990001"));
+        var secondPatient = patientService.create(new PatientRequest("Second Patient", "second@example.test", "11999990002"));
+        var firstProfessional = professionalService.create(
+                new ProfessionalRequest("Doctor One", "REG-" + UUID.randomUUID(), "General"));
+        var secondProfessional = professionalService.create(
+                new ProfessionalRequest("Doctor Two", "REG-" + UUID.randomUUID(), "General"));
+        OffsetDateTime startsAt = time("13:00");
+        OffsetDateTime endsAt = startsAt.plusMinutes(30);
+        var firstAppointment = appointmentService.create(new CreateAppointmentRequest(
+                firstPatient.id(), firstProfessional.id(), startsAt, endsAt, "First"), UserRole.MEDICO);
+        var secondAppointment = appointmentService.create(new CreateAppointmentRequest(
+                secondPatient.id(), secondProfessional.id(), startsAt, endsAt, "Second"), UserRole.MEDICO);
+        String firstIdInSortOrder = firstAppointment.id().toString()
+                .compareTo(secondAppointment.id().toString()) < 0
+                ? firstAppointment.id().toString()
+                : secondAppointment.id().toString();
+        authenticate("doctor", "password", DOCTOR_ID, UserRole.MEDICO);
+
+        mockMvc.perform(get("/api/v1/appointments")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .param("sort", "startsAt,asc")
+                        .with(httpBasic("doctor", "password")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(header().string("X-Page", "0"))
+                .andExpect(header().string("X-Size", "1"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(firstIdInSortOrder));
+
+        mockMvc.perform(get("/api/v1/appointments")
+                        .param("professionalId", firstProfessional.id().toString())
+                        .param("status", "SCHEDULED")
+                        .param("startsAtFrom", startsAt.minusMinutes(1).toString())
+                        .param("startsAtTo", startsAt.plusMinutes(31).toString())
+                        .param("size", "10")
+                        .with(httpBasic("doctor", "password")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "1"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].professionalId").value(firstProfessional.id().toString()));
+
+        mockMvc.perform(get("/api/v1/appointments")
+                        .param("size", "101")
+                        .with(httpBasic("doctor", "password")))
+                .andExpect(status().isBadRequest());
+    }
+
     private void authenticate(String username, String password, UUID userId, UserRole role) {
         when(identityAuthenticationClient.authenticate(username, password))
                 .thenReturn(new IdentityAuthenticationResponse(true, userId, username, role.name()));
@@ -273,7 +333,7 @@ class SchedulingApiIntegrationTests {
         var professional = professionalService.create(
                 new ProfessionalRequest("Doctor", "REG-" + UUID.randomUUID(), "General"));
         var appointment = appointmentService.create(new CreateAppointmentRequest(
-                patient.id(), professional.id(), time("09:00"), time("10:00"), reason));
+                patient.id(), professional.id(), time("09:00"), time("10:00"), reason), UserRole.MEDICO);
         return new AppointmentFixture(patient.id(), professional.id(), appointment.id());
     }
 
@@ -306,7 +366,8 @@ class SchedulingApiIntegrationTests {
     }
 
     private OffsetDateTime time(String time) {
-        return OffsetDateTime.parse("2027-01-10T" + time + ":00-03:00");
+        ZoneOffset offset = ZoneOffset.ofHours(-3);
+        return LocalDate.now(offset).plusDays(30).atTime(LocalTime.parse(time)).atOffset(offset);
     }
 
     private record AppointmentFixture(UUID patientId, UUID professionalId, UUID appointmentId) {

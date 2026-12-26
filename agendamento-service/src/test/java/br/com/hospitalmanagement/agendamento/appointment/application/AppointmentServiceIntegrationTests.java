@@ -16,8 +16,15 @@ import br.com.hospitalmanagement.agendamento.professional.application.Profession
 import br.com.hospitalmanagement.agendamento.professional.infrastructure.ProfessionalRepository;
 import br.com.hospitalmanagement.agendamento.security.UserRole;
 import br.com.hospitalmanagement.agendamento.shared.domain.ConflictException;
+import br.com.hospitalmanagement.agendamento.appointment.application.InvalidAppointmentRequestException;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,7 +72,7 @@ class AppointmentServiceIntegrationTests {
                 new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
 
         var appointment = appointmentService.create(new CreateAppointmentRequest(
-                patient.id(), professional.id(), time("09:00"), time("10:00"), "Consultation"));
+                patient.id(), professional.id(), time("09:00"), time("10:00"), "Consultation"), UserRole.MEDICO);
 
         assertThat(appointment.id()).isNotNull();
         assertThat(appointment.status()).isEqualTo(AppointmentStatus.SCHEDULED);
@@ -81,10 +88,10 @@ class AppointmentServiceIntegrationTests {
         var professional = professionalService.create(
                 new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
         appointmentService.create(new CreateAppointmentRequest(
-                patientOne.id(), professional.id(), time("09:00"), time("10:00"), null));
+                patientOne.id(), professional.id(), time("09:00"), time("10:00"), null), UserRole.MEDICO);
 
         assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
-                patientTwo.id(), professional.id(), time("09:30"), time("10:30"), null)))
+                patientTwo.id(), professional.id(), time("09:30"), time("10:30"), null), UserRole.MEDICO))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("professional");
     }
@@ -97,10 +104,10 @@ class AppointmentServiceIntegrationTests {
         var secondProfessional = professionalService.create(
                 new ProfessionalRequest("Dra. Maria Reis", "CRM-456", "Neurology"));
         appointmentService.create(new CreateAppointmentRequest(
-                patient.id(), firstProfessional.id(), time("09:00"), time("10:00"), null));
+                patient.id(), firstProfessional.id(), time("09:00"), time("10:00"), null), UserRole.MEDICO);
 
         assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
-                patient.id(), secondProfessional.id(), time("09:30"), time("10:30"), null)))
+                patient.id(), secondProfessional.id(), time("09:30"), time("10:30"), null), UserRole.MEDICO))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("patient");
     }
@@ -111,10 +118,10 @@ class AppointmentServiceIntegrationTests {
         var professional = professionalService.create(
                 new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
         var firstAppointment = appointmentService.create(new CreateAppointmentRequest(
-                patient.id(), professional.id(), time("09:00"), time("10:00"), null));
+                patient.id(), professional.id(), time("09:00"), time("10:00"), null), UserRole.MEDICO);
 
         var adjacentAppointment = appointmentService.create(new CreateAppointmentRequest(
-                patient.id(), professional.id(), time("10:00"), time("11:00"), null));
+                patient.id(), professional.id(), time("10:00"), time("11:00"), null), UserRole.MEDICO);
         var cancelled = appointmentService.update(firstAppointment.id(), new UpdateAppointmentRequest(
                 patient.id(), professional.id(), time("09:00"), time("10:00"), null,
                 AppointmentStatus.CANCELLED), UserRole.MEDICO);
@@ -124,7 +131,122 @@ class AppointmentServiceIntegrationTests {
         assertThat(outboxEventRepository.count()).isEqualTo(3);
     }
 
+    @Test
+    void rejectsPastAppointmentsAndDurationsOutsideTheAllowedRange() {
+        var patient = patientService.create(new PatientRequest("Ana Silva", "ana@example.com", "11999990000"));
+        var professional = professionalService.create(
+                new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
+
+        assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
+                patient.id(), professional.id(), OffsetDateTime.now(ZoneOffset.UTC).minusHours(2),
+                OffsetDateTime.now(ZoneOffset.UTC).minusHours(1), null), UserRole.MEDICO))
+                .isInstanceOf(InvalidAppointmentRequestException.class)
+                .hasMessageContaining("future");
+        assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
+                patient.id(), professional.id(), time("09:00"), time("09:14"), null), UserRole.MEDICO))
+                .isInstanceOf(InvalidAppointmentRequestException.class)
+                .hasMessageContaining("15 and 240");
+        assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
+                patient.id(), professional.id(), time("09:00"), time("13:01"), null), UserRole.MEDICO))
+                .isInstanceOf(InvalidAppointmentRequestException.class)
+                .hasMessageContaining("15 and 240");
+    }
+
+    @Test
+    void rejectsInactivePatientOrProfessionalAndNonClinicalRoles() {
+        var inactivePatient = patientService.create(
+                new PatientRequest("Ana Silva", "ana@example.com", "11999990000", false));
+        var activePatient = patientService.create(new PatientRequest("Bruno Costa", "bruno@example.com", "11999990001"));
+        var activeProfessional = professionalService.create(
+                new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
+        var inactiveProfessional = professionalService.create(
+                new ProfessionalRequest("Dra. Maria Reis", "CRM-456", "Neurology", false));
+
+        assertThat(inactivePatient.active()).isFalse();
+        assertThat(inactiveProfessional.active()).isFalse();
+        assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
+                inactivePatient.id(), activeProfessional.id(), time("09:00"), time("10:00"), null),
+                UserRole.MEDICO))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("patient is inactive");
+        assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
+                activePatient.id(), inactiveProfessional.id(), time("09:00"), time("10:00"), null),
+                UserRole.MEDICO))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("professional is inactive");
+        assertThatThrownBy(() -> appointmentService.create(new CreateAppointmentRequest(
+                activePatient.id(), activeProfessional.id(), time("09:00"), time("10:00"), null),
+                UserRole.PACIENTE))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
+    void enforcesAppointmentTransitionsAndOptimisticVersion() {
+        var patient = patientService.create(new PatientRequest("Ana Silva", "ana@example.com", "11999990000"));
+        var professional = professionalService.create(
+                new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
+        var created = appointmentService.create(new CreateAppointmentRequest(
+                patient.id(), professional.id(), time("09:00"), time("10:00"), "Consultation"), UserRole.MEDICO);
+
+        var rescheduled = appointmentService.update(created.id(), new UpdateAppointmentRequest(
+                patient.id(), professional.id(), time("11:00"), time("12:00"), "Consultation",
+                AppointmentStatus.SCHEDULED, created.version()), UserRole.MEDICO);
+        assertThat(rescheduled.version()).isGreaterThan(created.version());
+
+        assertThatThrownBy(() -> appointmentService.update(created.id(), new UpdateAppointmentRequest(
+                patient.id(), professional.id(), time("11:00"), time("12:00"), "Consultation",
+                AppointmentStatus.CANCELLED, created.version()), UserRole.MEDICO))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("another request");
+
+        var cancelled = appointmentService.update(created.id(), new UpdateAppointmentRequest(
+                patient.id(), professional.id(), time("11:00"), time("12:00"), "Consultation",
+                AppointmentStatus.CANCELLED, rescheduled.version()), UserRole.MEDICO);
+        assertThat(cancelled.status()).isEqualTo(AppointmentStatus.CANCELLED);
+        assertThat(outboxEventRepository.findAll())
+                .anySatisfy(event -> assertThat(event.getPayload()).contains("CANCELLED"));
+
+        assertThatThrownBy(() -> appointmentService.update(created.id(), new UpdateAppointmentRequest(
+                patient.id(), professional.id(), time("11:00"), time("12:00"), "Consultation",
+                AppointmentStatus.SCHEDULED, cancelled.version()), UserRole.MEDICO))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("cannot be changed");
+    }
+
+    @Test
+    void serializesConcurrentAppointmentCreationForTheSameProfessional() throws Exception {
+        var patientOne = patientService.create(new PatientRequest("Ana Silva", "ana@example.com", "11999990000"));
+        var patientTwo = patientService.create(new PatientRequest("Bruno Costa", "bruno@example.com", "11999990001"));
+        var professional = professionalService.create(
+                new ProfessionalRequest("Dr. Paulo Lima", "CRM-123", "Cardiology"));
+        var barrier = new CyclicBarrier(2);
+        var executor = Executors.newFixedThreadPool(2);
+
+        try {
+            var first = executor.submit(() -> tryCreateAtBarrier(barrier, patientOne.id(), professional.id()));
+            var second = executor.submit(() -> tryCreateAtBarrier(barrier, patientTwo.id(), professional.id()));
+
+            assertThat(java.util.List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private boolean tryCreateAtBarrier(CyclicBarrier barrier, java.util.UUID patientId, java.util.UUID professionalId)
+            throws Exception {
+        barrier.await(10, TimeUnit.SECONDS);
+        try {
+            appointmentService.create(new CreateAppointmentRequest(
+                    patientId, professionalId, time("09:00"), time("10:00"), null), UserRole.MEDICO);
+            return true;
+        } catch (ConflictException exception) {
+            return false;
+        }
+    }
+
     private OffsetDateTime time(String time) {
-        return OffsetDateTime.parse("2027-01-10T" + time + ":00-03:00");
+        ZoneOffset offset = ZoneOffset.ofHours(-3);
+        return LocalDate.now(offset).plusDays(30).atTime(LocalTime.parse(time)).atOffset(offset);
     }
 }

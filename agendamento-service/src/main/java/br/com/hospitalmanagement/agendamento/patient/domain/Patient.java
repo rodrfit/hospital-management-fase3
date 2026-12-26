@@ -28,13 +28,21 @@ public class Patient {
     @Column(name = "identity_user_id", unique = true)
     private UUID identityUserId;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     protected Patient() {
     }
 
     public Patient(String fullName, String email, String phone) {
+        this(fullName, email, phone, true);
+    }
+
+    public Patient(String fullName, String email, String phone, boolean active) {
         this.fullName = fullName;
         this.email = email;
         this.phone = phone;
+        this.active = active;
     }
 
     public void update(String fullName, String email, String phone) {
@@ -45,6 +53,10 @@ public class Patient {
 
     public void associateIdentityUser(UUID identityUserId) {
         this.identityUserId = identityUserId;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public UUID getId() {
@@ -65,5 +77,9 @@ public class Patient {
 
     public UUID getIdentityUserId() {
         return identityUserId;
+    }
+
+    public boolean isActive() {
+        return active;
     }
 }
