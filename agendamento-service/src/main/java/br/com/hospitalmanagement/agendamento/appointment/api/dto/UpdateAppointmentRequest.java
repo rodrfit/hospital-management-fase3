@@ -16,13 +16,7 @@ public record UpdateAppointmentRequest(
         @NotNull OffsetDateTime endsAt,
         @Size(max = 1000) String reason,
         @NotNull AppointmentStatus status,
-        @PositiveOrZero Long version) {
-
-    public UpdateAppointmentRequest(
-            UUID patientId, UUID professionalId, OffsetDateTime startsAt,
-            OffsetDateTime endsAt, String reason, AppointmentStatus status) {
-        this(patientId, professionalId, startsAt, endsAt, reason, status, null);
-    }
+        @NotNull @PositiveOrZero Long version) {
 
     @AssertTrue(message = "endsAt must be later than startsAt")
     public boolean isTimeRangeValid() {

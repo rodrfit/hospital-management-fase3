@@ -78,7 +78,12 @@ class AppointmentServiceIntegrationTests {
         assertThat(appointment.status()).isEqualTo(AppointmentStatus.SCHEDULED);
         assertThat(appointmentRepository.findById(appointment.id())).isPresent();
         assertThat(outboxEventRepository.findAll()).hasSize(1);
-        assertThat(outboxEventRepository.findAll().getFirst().getPayload()).contains("APPOINTMENT_CREATED");
+        var event = outboxEventRepository.findAll().getFirst();
+        assertThat(event.getRoutingKey()).isEqualTo("appointments.created");
+        assertThat(event.getPayload())
+                .contains("APPOINTMENT_CREATED", appointment.id().toString(),
+                        patient.id().toString(), professional.id().toString())
+                .doesNotContain("Ana Silva", "ana@example.com", "Dr. Paulo Lima");
     }
 
     @Test
@@ -124,11 +129,16 @@ class AppointmentServiceIntegrationTests {
                 patient.id(), professional.id(), time("10:00"), time("11:00"), null), UserRole.MEDICO);
         var cancelled = appointmentService.update(firstAppointment.id(), new UpdateAppointmentRequest(
                 patient.id(), professional.id(), time("09:00"), time("10:00"), null,
-                AppointmentStatus.CANCELLED), UserRole.MEDICO);
+                AppointmentStatus.CANCELLED, firstAppointment.version()), UserRole.MEDICO);
 
         assertThat(adjacentAppointment.id()).isNotNull();
         assertThat(cancelled.status()).isEqualTo(AppointmentStatus.CANCELLED);
         assertThat(outboxEventRepository.count()).isEqualTo(3);
+        assertThat(outboxEventRepository.findAll())
+                .anySatisfy(event -> {
+                    assertThat(event.getRoutingKey()).isEqualTo("appointments.cancelled");
+                    assertThat(event.getPayload()).contains("APPOINTMENT_CANCELLED", "CANCELLED");
+                });
     }
 
     @Test
@@ -204,7 +214,10 @@ class AppointmentServiceIntegrationTests {
                 AppointmentStatus.CANCELLED, rescheduled.version()), UserRole.MEDICO);
         assertThat(cancelled.status()).isEqualTo(AppointmentStatus.CANCELLED);
         assertThat(outboxEventRepository.findAll())
-                .anySatisfy(event -> assertThat(event.getPayload()).contains("CANCELLED"));
+                .anySatisfy(event -> {
+                    assertThat(event.getRoutingKey()).isEqualTo("appointments.cancelled");
+                    assertThat(event.getPayload()).contains("APPOINTMENT_CANCELLED", "CANCELLED");
+                });
 
         assertThatThrownBy(() -> appointmentService.update(created.id(), new UpdateAppointmentRequest(
                 patient.id(), professional.id(), time("11:00"), time("12:00"), "Consultation",
@@ -231,6 +244,15 @@ class AppointmentServiceIntegrationTests {
         } finally {
             executor.shutdownNow();
         }
+
+        assertThat(appointmentRepository.findAll()).hasSize(1);
+        var persistedAppointment = appointmentRepository.findAll().getFirst();
+        assertThat(persistedAppointment.getProfessional().getId()).isEqualTo(professional.id());
+        var events = outboxEventRepository.findAll();
+        assertThat(events).hasSize(1);
+        assertThat(events.getFirst().getRoutingKey()).isEqualTo("appointments.created");
+        assertThat(events.getFirst().getPayload())
+                .contains("APPOINTMENT_CREATED", persistedAppointment.getId().toString());
     }
 
     private boolean tryCreateAtBarrier(CyclicBarrier barrier, java.util.UUID patientId, java.util.UUID professionalId)

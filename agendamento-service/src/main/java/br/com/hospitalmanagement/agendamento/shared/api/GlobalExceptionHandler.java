@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -65,6 +66,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleDataConflict(HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, "The request conflicts with existing data", List.of(), request);
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ApiErrorResponse> handleOptimisticLockingFailure(HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "The appointment was changed by another request", List.of(), request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

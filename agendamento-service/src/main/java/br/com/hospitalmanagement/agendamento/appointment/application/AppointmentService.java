@@ -72,12 +72,19 @@ public class AppointmentService {
 
     public AppointmentResponse update(UUID id, UpdateAppointmentRequest request, UserRole role) {
         requireSchedulingRole(role);
+        if (request.version() == null) {
+            throw new InvalidAppointmentRequestException(
+                    "Appointment version is required");
+        }
+
         Appointment appointment = findAppointment(id);
         if (appointment.getStatus() != AppointmentStatus.SCHEDULED) {
             throw new ConflictException("A completed or cancelled appointment cannot be changed");
         }
-        if (request.version() != null && request.version() != appointment.getVersion()) {
-            throw new ConflictException("The appointment was changed by another request");
+
+        if (request.version() != appointment.getVersion()) {
+            throw new ConflictException(
+                    "The appointment was changed by another request");
         }
 
         Patient patient;
@@ -103,7 +110,10 @@ public class AppointmentService {
 
         appointment.update(patient, professional, request.startsAt(), request.endsAt(), reason, request.status());
         appointmentRepository.saveAndFlush(appointment);
-        outboxService.enqueue(toEvent(appointment, "APPOINTMENT_UPDATED"));
+        String eventType = request.status() == AppointmentStatus.CANCELLED
+                ? "APPOINTMENT_CANCELLED"
+                : "APPOINTMENT_UPDATED";
+        outboxService.enqueue(toEvent(appointment, eventType));
         return AppointmentResponse.from(appointment);
     }
 
@@ -257,11 +267,7 @@ public class AppointmentService {
                 Instant.now(),
                 appointment.getId(),
                 appointment.getPatient().getId(),
-                appointment.getPatient().getFullName(),
-                appointment.getPatient().getEmail(),
                 appointment.getProfessional().getId(),
-                appointment.getProfessional().getFullName(),
-                appointment.getProfessional().getSpecialty(),
                 appointment.getStartsAt(),
                 appointment.getEndsAt(),
                 appointment.getStatus().name());

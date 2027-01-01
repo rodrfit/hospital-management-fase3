@@ -180,6 +180,33 @@ class SchedulingApiIntegrationTests {
     }
 
     @Test
+    void requiresAppointmentVersionAndRejectsStaleVersion() throws Exception {
+        var fixture = createAppointment("Versioned note");
+        authenticate("doctor", "password", DOCTOR_ID, UserRole.MEDICO);
+
+        mockMvc.perform(put("/api/v1/appointments/{id}", fixture.appointmentId())
+                        .with(httpBasic("doctor", "password"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateJson(fixture, null, null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        mockMvc.perform(put("/api/v1/appointments/{id}", fixture.appointmentId())
+                        .with(httpBasic("doctor", "password"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateJson(fixture, null, 0L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+
+        mockMvc.perform(put("/api/v1/appointments/{id}", fixture.appointmentId())
+                        .with(httpBasic("doctor", "password"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateJson(fixture, null, 0L)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
     void nurseCanChangeSchedulingButCannotEditAppointmentReason() throws Exception {
         var fixture = createAppointment("Protected note");
         UUID nurseId = UUID.fromString("5b85df7f-e9cf-4f17-a7c9-cc92ae71823f");
@@ -351,6 +378,11 @@ class SchedulingApiIntegrationTests {
     }
 
     private String updateJson(AppointmentFixture fixture, String reason) {
+        long version = appointmentRepository.findById(fixture.appointmentId()).orElseThrow().getVersion();
+        return updateJson(fixture, reason, version);
+    }
+
+    private String updateJson(AppointmentFixture fixture, String reason, Long version) {
         return """
                 {
                   "patientId": "%s",
@@ -358,11 +390,12 @@ class SchedulingApiIntegrationTests {
                   "startsAt": "%s",
                   "endsAt": "%s",
                   "reason": %s,
-                  "status": "%s"
+                  "status": "%s",
+                  "version": %s
                 }
                 """.formatted(fixture.patientId(), fixture.professionalId(),
                 time("10:00"), time("11:00"), reason == null ? "null" : "\"" + reason + "\"",
-                AppointmentStatus.SCHEDULED);
+                AppointmentStatus.SCHEDULED, version == null ? "null" : version.toString());
     }
 
     private OffsetDateTime time(String time) {

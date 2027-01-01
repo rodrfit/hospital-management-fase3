@@ -22,6 +22,7 @@ public class OutboxService {
         String routingKey = switch (event.eventType()) {
             case "APPOINTMENT_CREATED" -> "appointments.created";
             case "APPOINTMENT_UPDATED" -> "appointments.updated";
+            case "APPOINTMENT_CANCELLED" -> "appointments.cancelled";
             default -> throw new IllegalArgumentException("Unsupported appointment event type: " + event.eventType());
         };
 
