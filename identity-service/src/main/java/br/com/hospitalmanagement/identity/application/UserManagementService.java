@@ -27,14 +27,17 @@ public class UserManagementService {
     private final IdentityUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PatientAssociationClient patientAssociationClient;
+    private final ProfessionalAssociationClient professionalAssociationClient;
 
     public UserManagementService(
             IdentityUserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            PatientAssociationClient patientAssociationClient) {
+            PatientAssociationClient patientAssociationClient,
+            ProfessionalAssociationClient professionalAssociationClient) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.patientAssociationClient = patientAssociationClient;
+        this.professionalAssociationClient = professionalAssociationClient;
     }
 
     public UserResponse create(CreateUserRequest request) {
@@ -54,6 +57,12 @@ public class UserManagementService {
 
         if (user.getRole() == UserRole.PACIENTE) {
             patientAssociationClient.associate(user.getId(), username);
+        } else if (request.professionalRegistrationNumber() != null) {
+            if (user.getRole() != UserRole.MEDICO) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Only MEDICO accounts can be linked to a professional record.");
+            }
+            professionalAssociationClient.associate(user.getId(), request.professionalRegistrationNumber());
         }
         return UserResponse.from(user);
     }

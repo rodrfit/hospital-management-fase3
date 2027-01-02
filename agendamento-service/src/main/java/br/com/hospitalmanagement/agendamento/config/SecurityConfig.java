@@ -70,6 +70,7 @@ public class SecurityConfig {
                         .hasAnyRole("MEDICO", "ENFERMEIRO")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/appointments", "/api/v1/appointments/**")
                         .hasAnyRole("MEDICO", "ENFERMEIRO")
+                        .requestMatchers("/graphql").hasAnyRole("MEDICO", "PACIENTE")
                         .requestMatchers("/api/v1/patients", "/api/v1/patients/**",
                                 "/api/v1/professionals", "/api/v1/professionals/**")
                         .hasAnyRole("MEDICO", "ENFERMEIRO")

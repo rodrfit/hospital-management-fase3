@@ -16,6 +16,15 @@ public interface ProfessionalRepository extends JpaRepository<Professional, UUID
 
     List<Professional> findAllByOrderByFullNameAsc();
 
+    Optional<Professional> findByRegistrationNumber(String registrationNumber);
+
+    Optional<Professional> findByIdentityUserId(UUID identityUserId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Professional p where p.registrationNumber = :registrationNumber")
+    Optional<Professional> findByRegistrationNumberForAssociation(
+            @Param("registrationNumber") String registrationNumber);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Professional p where p.id = :id")
     Optional<Professional> findByIdForAppointment(@Param("id") UUID id);

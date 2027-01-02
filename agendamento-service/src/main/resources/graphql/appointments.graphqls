@@ -1,0 +1,28 @@
+type Query {
+    consultationHistory(
+        patientId: ID
+        professionalId: ID
+        from: String
+        to: String
+    ): [Consultation!]!
+    upcomingAppointments(
+        patientId: ID
+        professionalId: ID
+        from: String
+        to: String
+    ): [Consultation!]!
+}
+
+type Mutation {
+    recordClinicalNote(appointmentId: ID!, note: String!): Consultation!
+}
+
+type Consultation {
+    id: ID!
+    patientId: ID!
+    professionalId: ID!
+    startsAt: String!
+    endsAt: String!
+    status: String!
+    clinicalNote: String
+}

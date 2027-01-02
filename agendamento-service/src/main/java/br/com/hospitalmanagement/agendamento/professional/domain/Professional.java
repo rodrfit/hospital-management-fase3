@@ -28,6 +28,9 @@ public class Professional {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "identity_user_id", unique = true)
+    private UUID identityUserId;
+
     protected Professional() {
     }
 
@@ -70,5 +73,13 @@ public class Professional {
 
     public boolean isActive() {
         return active;
+    }
+
+    public UUID getIdentityUserId() {
+        return identityUserId;
+    }
+
+    public void associateIdentityUser(UUID identityUserId) {
+        this.identityUserId = identityUserId;
     }
 }

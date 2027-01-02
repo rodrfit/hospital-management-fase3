@@ -42,3 +42,44 @@ Appointment creation, updates, and cancellations are written to the PostgreSQL o
 ## Tests
 
 The `test` profile uses an in-memory H2 database and disables Flyway and the background outbox publisher. From the repository root, run the full reactor with `./mvnw clean verify` (Windows: `mvnw.cmd clean verify`), or target this module with `./mvnw -pl agendamento-service test` (Windows: `mvnw.cmd -pl agendamento-service test`).
+
+## GraphQL consultation history
+
+The authenticated GraphQL endpoint is `POST /graphql` and uses the same HTTP Basic credentials and identity-service validation as REST. A `MEDICO` identity must be linked to an existing professional record during account provisioning: send that record's `professionalRegistrationNumber` in the identity service's `POST /api/v1/users` request. Patients are scoped to their identity-linked patient record; physicians are scoped to their linked professional record. `ENFERMEIRO` and `ADMIN` do not have GraphQL consultation access, consistent with the clinical-data restrictions.
+
+History returns only `COMPLETED` consultations; future appointments return only `SCHEDULED` appointments starting in the future. Both queries accept optional `patientId`, `professionalId`, `from`, and `to` filters (ISO-8601 offset date-time strings). Identity scoping is always applied on the server, so a filter cannot expand access. Only the linked physician may record or update a clinical note, and only after the appointment is completed.
+
+```graphql
+query {
+  consultationHistory(from: "2027-01-01T00:00:00Z", to: "2027-02-01T00:00:00Z") {
+    id
+    patientId
+    professionalId
+    startsAt
+    status
+    clinicalNote
+  }
+}
+```
+
+```graphql
+query {
+  upcomingAppointments(patientId: "patient-uuid") {
+    id
+    professionalId
+    startsAt
+    endsAt
+    status
+  }
+}
+```
+
+```graphql
+mutation {
+  recordClinicalNote(appointmentId: "appointment-uuid", note: "Clinical progress note") {
+    id
+    status
+    clinicalNote
+  }
+}
+```

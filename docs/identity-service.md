@@ -13,7 +13,7 @@ The identity service uses stateless HTTP Basic authentication and BCrypt passwor
 | `PUT` | `/api/v1/users/{id}/password` | `ADMIN` |
 | `GET` | `/api/v1/me` | Authenticated account only |
 
-Supported roles are `ADMIN`, `MEDICO`, `ENFERMEIRO`, and `PACIENTE`. Creating a `PACIENTE` account requires one existing scheduling patient with the same e-mail. The identity service sends this association over HTTP Basic to `agendamento-service`; it fails closed if no unique, unassociated patient exists or the scheduling service is unavailable.
+Supported roles are `ADMIN`, `MEDICO`, `ENFERMEIRO`, and `PACIENTE`. Creating a `PACIENTE` account requires one existing scheduling patient with the same e-mail. The identity service sends this association over HTTP Basic to `agendamento-service`; it fails closed if no unique, unassociated patient exists or the scheduling service is unavailable. A `MEDICO` account can be linked by including the existing professional's `professionalRegistrationNumber`; the scheduling service enforces a one-to-one identity association. This link is required for GraphQL consultation history and clinical-note access.
 
 ## Local admin bootstrap
 

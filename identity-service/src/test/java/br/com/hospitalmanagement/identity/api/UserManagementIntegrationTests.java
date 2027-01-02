@@ -2,6 +2,7 @@ package br.com.hospitalmanagement.identity.api;
 
 import br.com.hospitalmanagement.identity.domain.IdentityUser;
 import br.com.hospitalmanagement.identity.domain.UserRole;
+import br.com.hospitalmanagement.identity.application.ProfessionalAssociationClient;
 import br.com.hospitalmanagement.identity.infrastructure.IdentityUserRepository;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -12,7 +13,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -40,6 +47,9 @@ class UserManagementIntegrationTests {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private ProfessionalAssociationClient professionalAssociationClient;
 
     private IdentityUser doctor;
 
@@ -71,6 +81,26 @@ class UserManagementIntegrationTests {
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void adminCanLinkDoctorAccountToProfessionalRegistration() throws Exception {
+        mockMvc.perform(post("/api/v1/users")
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "username": "linked-doctor@example.test",
+                                  "password": "linked-doctor-password",
+                                  "role": "MEDICO",
+                                  "professionalRegistrationNumber": "CRM-LINK-01"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("MEDICO"))
+                .andExpect(jsonPath("$.professionalRegistrationNumber").doesNotExist());
+
+        verify(professionalAssociationClient).associate(any(UUID.class), eq("CRM-LINK-01"));
     }
 
     @Test

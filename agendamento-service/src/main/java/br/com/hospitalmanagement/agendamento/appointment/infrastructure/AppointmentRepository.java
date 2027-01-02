@@ -53,6 +53,46 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
             Pageable pageable);
 
     @Query("""
+            select a from Appointment a
+            join fetch a.patient p
+            join fetch a.professional pr
+            where p.identityUserId = :identityUserId
+              and a.status = :status
+              and (:patientId is null or p.id = :patientId)
+              and (:professionalId is null or pr.id = :professionalId)
+              and (:startsAtFrom is null or a.startsAt >= :startsAtFrom)
+              and (:startsAtTo is null or a.startsAt < :startsAtTo)
+            order by a.startsAt asc, a.id asc
+            """)
+    List<Appointment> findClinicalAppointmentsForPatient(
+            @Param("identityUserId") UUID identityUserId,
+            @Param("patientId") UUID patientId,
+            @Param("professionalId") UUID professionalId,
+            @Param("status") AppointmentStatus status,
+            @Param("startsAtFrom") OffsetDateTime startsAtFrom,
+            @Param("startsAtTo") OffsetDateTime startsAtTo);
+
+    @Query("""
+            select a from Appointment a
+            join fetch a.patient p
+            join fetch a.professional pr
+            where pr.identityUserId = :identityUserId
+              and a.status = :status
+              and (:patientId is null or p.id = :patientId)
+              and (:professionalId is null or pr.id = :professionalId)
+              and (:startsAtFrom is null or a.startsAt >= :startsAtFrom)
+              and (:startsAtTo is null or a.startsAt < :startsAtTo)
+            order by a.startsAt asc, a.id asc
+            """)
+    List<Appointment> findClinicalAppointmentsForProfessional(
+            @Param("identityUserId") UUID identityUserId,
+            @Param("patientId") UUID patientId,
+            @Param("professionalId") UUID professionalId,
+            @Param("status") AppointmentStatus status,
+            @Param("startsAtFrom") OffsetDateTime startsAtFrom,
+            @Param("startsAtTo") OffsetDateTime startsAtTo);
+
+    @Query("""
             select case when count(a) > 0 then true else false end
             from Appointment a
             where a.professional.id = :professionalId and a.status = :status

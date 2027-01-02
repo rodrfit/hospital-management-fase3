@@ -42,6 +42,9 @@ public class Appointment {
     @Column(length = 1000)
     private String reason;
 
+    @Column(columnDefinition = "text")
+    private String clinicalNote;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AppointmentStatus status;
@@ -73,6 +76,10 @@ public class Appointment {
         this.status = status;
     }
 
+    public void recordClinicalNote(String clinicalNote) {
+        this.clinicalNote = clinicalNote;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -95,6 +102,10 @@ public class Appointment {
 
     public String getReason() {
         return reason;
+    }
+
+    public String getClinicalNote() {
+        return clinicalNote;
     }
 
     public AppointmentStatus getStatus() {
